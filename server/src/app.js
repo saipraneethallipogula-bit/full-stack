@@ -14,11 +14,20 @@ const taskInput = z.object({
 const taskPatch = taskInput.partial().refine((value) => Object.keys(value).length > 0, {
   message: "Provide at least one field to update"
 });
+const taskQuery = z.object({
+  status: z.enum(["todo", "in-progress", "done"]).optional(),
+  priority: z.enum(["low", "medium", "high"]).optional(),
+  q: z.string().trim().max(120, "Search query must be 120 characters or fewer").optional()
+});
 
 export function createApp(db) {
   const app = express();
+  app.disable("x-powered-by");
   app.use(helmet());
-  app.use(cors({ origin: process.env.CLIENT_ORIGIN || true }));
+  // The Vite proxy is same-origin for normal development. Enable cross-origin
+  // access only when an explicit frontend origin has been configured.
+  const clientOrigin = process.env.CLIENT_ORIGIN;
+  app.use(cors(clientOrigin ? { origin: clientOrigin } : { origin: false }));
   app.use(express.json({ limit: "20kb" }));
 
   app.get("/api/health", (_req, res) => {
@@ -26,24 +35,28 @@ export function createApp(db) {
   });
 
   app.get("/api/tasks", (req, res) => {
-    const { status, priority, q } = req.query;
+    const parsed = taskQuery.safeParse(req.query);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid query parameters", details: parsed.error.flatten() });
+    }
+    const { status, priority, q } = parsed.data;
     const conditions = [];
     const params = [];
-    if (status && ["todo", "in-progress", "done"].includes(status)) {
+    if (status) {
       conditions.push("status = ?");
       params.push(status);
     }
-    if (priority && ["low", "medium", "high"].includes(priority)) {
+    if (priority) {
       conditions.push("priority = ?");
       params.push(priority);
     }
-    if (typeof q === "string" && q.trim()) {
+    if (q) {
       conditions.push("(title LIKE ? OR description LIKE ?)");
-      params.push(`%${q.trim()}%`, `%${q.trim()}%`);
+      params.push(`%${q}%`, `%${q}%`);
     }
     const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
     const tasks = db.prepare(`SELECT * FROM tasks ${where} ORDER BY CASE status WHEN 'in-progress' THEN 0 WHEN 'todo' THEN 1 ELSE 2 END, due_date IS NULL, due_date ASC, created_at DESC`).all(...params);
-    res.json({ data: tasks, count: tasks.length });
+    return res.json({ data: tasks, count: tasks.length });
   });
 
   app.get("/api/tasks/stats", (_req, res) => {
@@ -55,7 +68,7 @@ export function createApp(db) {
         SUM(CASE WHEN priority = 'high' AND status != 'done' THEN 1 ELSE 0 END) AS highPriority
       FROM tasks
     `).get();
-    res.json({ data: Object.fromEntries(Object.entries(stats).map(([key, value]) => [key, value ?? 0])) });
+    return res.json({ data: Object.fromEntries(Object.entries(stats).map(([key, value]) => [key, value ?? 0])) });
   });
 
   app.post("/api/tasks", (req, res) => {
@@ -93,8 +106,14 @@ export function createApp(db) {
 
   app.use((_req, res) => res.status(404).json({ error: "Route not found" }));
   app.use((err, _req, res, _next) => {
-    console.error(err);
-    res.status(500).json({ error: "Internal server error" });
+    if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
+      return res.status(400).json({ error: "Invalid JSON request body" });
+    }
+    if (err?.type === "entity.too.large") {
+      return res.status(413).json({ error: "Request body is too large" });
+    }
+    console.error("Unhandled API error:", err);
+    return res.status(500).json({ error: "Internal server error" });
   });
   return app;
 }
