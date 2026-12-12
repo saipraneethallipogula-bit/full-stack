@@ -14,28 +14,38 @@ A responsive, local-first task management application demonstrating practical fu
 ## Free stack
 React 18, Vite, Node.js, Express, SQLite (better-sqlite3), Zod, Helmet, Lucide icons, and Supertest. No paid service, API key, cloud database, or external account is required. The UI uses system font fallbacks and has no required third-party runtime service.
 
-## Run in GitHub Codespaces (mobile workflow)
-1. Open this repository on GitHub and choose **Code → Codespaces → Create codespace** on branch `feat/taskflow-full-stack` (or use the default branch after merging the PR).
-2. Wait for the browser VS Code editor to load.
-3. Open **Terminal → New Terminal**.
-4. Run:
+## One-command setup and startup
+
+**Prerequisite:** Install Node.js 20 or newer (npm is normally included with Node.js). The launcher checks these tools and stops with instructions if either is missing. It automatically installs the project's npm packages when they are missing or incomplete.
+
+From the repository root, run:
 
 ```bash
-node -v
-npm -v
-npm install
-npm run dev
+sh start.sh
 ```
 
-5. Codespaces detects two ports: **5173** (React frontend) and **5000** (Express API).
-6. Open the **Ports** tab and open port **5173** in your browser. Keep both ports private.
-7. Use the forwarded Codespaces URL for port 5173 on your phone. Vite proxies all `/api` requests to port 5000 automatically.
+The launcher will:
+1. Check that Node.js 20+ and npm are available.
+2. Install project dependencies if they are missing or incomplete.
+3. Run backend API tests and build the frontend.
+4. Start the Express API and React/Vite frontend together.
 
-Use Node.js 20 or newer.
+Keep the terminal open while using the app. Press **Ctrl+C** to stop both development servers.
 
-## Commands
+### GitHub Codespaces (including mobile browser workflow)
+1. Open the repository on GitHub and choose **Code → Codespaces → Create codespace**.
+2. In the browser VS Code editor, open **Terminal → New Terminal**.
+3. Run `sh start.sh` from the repository root.
+4. When Codespaces detects the ports, open **5173** from the **Ports** tab. The frontend proxies `/api` requests to the backend on port **5000**.
+5. Use the forwarded frontend URL in your phone browser. Keep both ports private unless you intentionally need public access.
+
+### Other terminal environments
+The launcher is a POSIX shell script and can be run with `sh start.sh` on Linux, macOS, and compatible mobile terminal environments that provide Node.js 20+, npm, and a POSIX shell. It does not attempt to install or upgrade Node.js itself because that process depends on the operating system and may require administrator access.
+
+## Manual commands
 
 ```bash
+npm install       # Install dependencies
 npm run dev       # Start frontend and backend together
 npm test          # Run backend API tests
 npm run build     # Build the frontend
@@ -43,7 +53,11 @@ npm run check     # Run tests and frontend build
 npm start         # Start the backend only
 ```
 
-Stop both development servers with Ctrl+C.
+## Ports
+| Port | Service |
+|---|---|
+| 5173 | React frontend (Vite) |
+| 5000 | Express REST API |
 
 ## API
 | Method | Endpoint | Purpose |
@@ -57,6 +71,7 @@ Stop both development servers with Ctrl+C.
 
 ## Structure
 ```
+start.sh
 client/src/App.jsx
 client/src/main.jsx
 client/src/styles.css
@@ -72,10 +87,11 @@ package.json
 The SQLite file is created at `server/data/taskflow.sqlite` and ignored by Git. It remains in the Codespace filesystem. Delete that file to reset demo data; sample tasks are inserted on next startup. This portfolio demo does not implement login or collect personal data.
 
 ## Troubleshooting
-- **Frontend cannot reach API:** run `npm run dev` so both services start; check ports 5173 and 5000 in Codespaces.
+- **Node.js/npm not found:** install Node.js 20+ (npm is normally bundled), reopen the terminal, and run `sh start.sh`.
+- **Frontend cannot reach API:** keep `sh start.sh` running; check that Codespaces forwarded ports 5173 and 5000.
 - **Route not found:** use the documented `/api/...` endpoints. The frontend uses the Vite proxy.
-- **Install errors:** verify Node.js 20+ and retry `npm install`.
-- **Port already in use:** stop the earlier terminal process with Ctrl+C, then restart.
+- **Native SQLite dependency install fails:** use a supported Node.js version and ensure your system has the build tools required by `better-sqlite3` if a prebuilt binary is unavailable.
+- **Port already in use:** stop the earlier server with Ctrl+C, then rerun `sh start.sh`.
 
 ## License
 MIT
